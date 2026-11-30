@@ -2253,8 +2253,10 @@ fPath = '.\\data\\sequence_distributions\\'
 fPath_8 = 'C:\\Vanio\\Projects\\Market Data Preparation\\Data\\Distributions\\Sequences\\'
 fPath_11 = 'C:\\V\\Projects\\Market Data Preparation\\Data\\Distributions\\Sequences\\'
 fPath_15 = 'C:\\Projects\\Market Data Preparation\\Data\\Distributions\\Sequences\\'
+fPath_14 = 'C:\\Vanio\\Market Data Preparation\\Data\\Distributions\\Sequences\\'
 
-fPath = fPath_8
+fPath = fPath_15
+
 mPath = '.\\models\\Kraus Models\\'
 
 dates = ['20250303','20250304', '20250305', '20250306', '20250307',
@@ -2287,11 +2289,9 @@ nclasses = ["adapt", "cent"]
 variate = 'multivariate' # 'univariate', 'bivariate'
 
 
-    
-
- 
 asset = 'AAPL'
 asset = 'NVDA'
+
 dates_march=['202503']
 
             # resampling 
@@ -2322,205 +2322,365 @@ nclass    = 'cent'
 encsym      =  4     # symbols used for encoding of one variable
 max_seq_len =  6     # max sequence length to be used for training 
 
-for date in dates_march:
-    print('Predictors',predictors,'Predicted',predicted,'Date',date)
-    print(50*'=')
+loss_fncts=["relative_mse", "wcxe"]
 
-    n_symbols = encsym   # observable symbols per sequence
-    n_sequences = len(predictors)           # number of sequences  
-    max_seq_len =  max_seq_len              # max sequence length to be used for training 
-    min_seq_prob = 1e-05                    # threshold for rare events
-    
-    m = n_symbols**n_sequences              # number of observable symbols  
-    # Training data file
-    distr_file_name = (
-        f"MNT-SEQ-DSTR-{asset}-{feed}-{sampling}-{frequency}-{predictors_name}-"
-        f"h{horizons[0]}-{horizons[-1]}-nc-{nclass}-sms-{encsym}-{date[0:6]}"
-    )
-
-
-    infname = fPath+distr_file_name 
-    
-    distrs_samples =  pickle.load(open( infname, "rb") ) 
-    sequences_all = distrs_samples[1]
-    emp_probs_all = [p[1]  for p in distrs_samples[0]]
-    print('Training examples', distr_file_name)
-
-    # One row per distinct observed sequence.
-    lengths_all = np.asarray(
-        [len(s) for s in sequences_all],
-        dtype=np.int64,
-    )
-    
-    # IMPORTANT:
-    # These are the empirical sequence probabilities at their own lengths,
-    # not class probabilities and not p(L)*p(sequence | L).
-    p_emp_all = np.asarray(
-        emp_probs_all,
-        dtype=np.float64,
-    )    
-
-    sequences  = []
-    emp_probs  = []
-    seq_eprbs  = []   
-    for i in range(len(sequences_all)):
-        if len(sequences_all[i])<=max_seq_len and emp_probs_all[i] > min_seq_prob :
-            sequences.append(sequences_all[i])                    # target[1]
-            emp_probs.append(emp_probs_all[i])
-            seq_eprbs.append([sequences_all[i],emp_probs_all[i]]) # target[0/
-        
-    print('Number of examples ', len(sequences))
-    
-    
-    
-    k = m              # number of observable symbols  
-    maxlen = max_seq_len
-    data = flat_int_lists_to_by_len(seq_eprbs, k=k, max_len=maxlen, renorm_each_len=True)
+n_symbols = encsym   # observable symbols per sequence
+n_sequences = len(predictors)           # number of sequences  
+min_seq_prob = 1e-05                    # threshold for rare events
+m = n_symbols**n_sequences              # number of observable symbols  
 
 
 # Experiments design   
-    configs = [
-            dict(
-                name="T64",
-                d_model=64,
-                n_layers=2,
-                n_heads=1,
-                d_ff=256,
-            ),
-            dict(
-                name="T128",
-                d_model=128,
-                n_layers=2,
-                n_heads=2,
-                d_ff=512,
-            ),
-            dict(
-                name="T256",
-                d_model=256,
-                n_layers=2,
-                n_heads=4,
-                d_ff=1024,
-            ),
-            dict(
-                name="T512",
-                d_model=512,
-                n_layers=2,
-                n_heads=8,
-                d_ff=2048,
-            ),
-            dict(
-                name="T768",
-                d_model=768,
-                n_layers=2,
-                n_heads=12,
-                d_ff=3072,
-            ),
-    ]
-    
-    for cnf in configs:
-        name = cnf['name']
-        d_model = cnf['d_model']
-        n_layers = cnf['n_layers']
-        n_heads = cnf['n_heads']
-        d_ff = cnf['d_ff']
-        dropout=0.1
-        
-            
-    #------------------------------------------------------------------------------
-    # End of Training Data Preparation
-    #------------------------------------------------------------------------------    
-        # Model file
-         
-        
-        save_file_name = 'TRN-MOD-'+asset+"-"+predictors_name+"-"+feed+'-'+sampling+'-'+str(frequency)+'-'
-        save_file_name = save_file_name+'-sms-'+str(encsym)+'-'+ name+'-q_'+date
-        model_file_name = "WGHTS_"+save_file_name+'.pt'
-    
-        print('Models to',save_file_name)
+configs = [
+        dict(
+            name="T64",
+            d_model=64,
+            n_layers=2,
+            n_heads=1,
+            d_ff=256,
+        ),
+        dict(
+            name="T128",
+            d_model=128,
+            n_layers=2,
+            n_heads=2,
+            d_ff=512,
+        ),
+        dict(
+            name="T256",
+            d_model=256,
+            n_layers=2,
+            n_heads=4,
+            d_ff=1024,
+        ),
+        dict(
+            name="T512",
+            d_model=512,
+            n_layers=2,
+            n_heads=8,
+            d_ff=2048,
+        ),
+        dict(
+            name="T768",
+            d_model=768,
+            n_layers=2,
+            n_heads=12,
+            d_ff=3072,
+        ),
+]
 
-    #------------------------------------------------------------------------------
-    # Support for balanced Loss function
-    #------------------------------------------------------------------------------
-        loss_kind="weighted_nll"
-        loss_kind="relative_mse"
+configs = [
+        dict(
+            name="T256_3_4",
+            d_model=256,
+            n_layers=3,
+            n_heads=4,
+            d_ff=1024,
+        ),
         
-        modelM = None
+        dict(
+            name="T256_4_4",
+            d_model=256,
+            n_layers=4,
+            n_heads=4,
+            d_ff=1024,
+        ),
         
-        epochs=10000
-        num_workers=0
-        gpu_id = '0'
-        old = False
-        if old:
-            trained_proc = train_transformer_process_old(
-                data_by_len=data,
-                k=m,                    # number of observable symbols
-                max_len=max_seq_len,
-                delta=1e-4,
-                d_model=d_model,
-                n_layers=n_layers,
-                n_heads=n_heads,
-                d_ff=d_ff,
-                dropout=dropout,
-                epochs=500,
-                batch_size=512,
-                device="cuda:"+gpu_id if torch.cuda.is_available() else "cpu",
-                # optimizer_name="adam", loss_kind="relative_mse",
-            )
-        else:
-            trained_proc = train_transformer_process(
-                data_by_len=data,
-                k=m,
-                max_len=max_seq_len,
-                delta=1e-4,
+        dict(
+            name="T512_3_8",
+            d_model=512,
+            n_layers=3,
+            n_heads=8,
+            d_ff=2048,
+        ),
+        
+        dict(
+            name="T512_4_8",
+            d_model=512,
+            n_layers=4,
+            n_heads=8,
+            d_ff=2048,
+        ),
+        
+]
+
+configs = [
+        dict(
+            name="T64_2_1_wcxe",
+            d_model=64,
+            n_layers=2,
+            n_heads=1,
+            d_ff=256,
+            loss = 'wcxe',
+        ),
+        dict(
+            name="T128_2_2_wcxe",
+            d_model=128,
+            n_layers=2,
+            n_heads=2,
+            d_ff=512,
+            loss = 'wcxe',
+        ),
+        dict(
+            name="T256_3_4_wcxe",
+            d_model=256,
+            n_layers=3,
+            n_heads=4,
+            d_ff=1024,
+            loss = 'wcxe',
+        ),
+        dict(
+            name="T256_4_4_wcxe",
+            d_model=256,
+            n_layers=4,
+            n_heads=4,
+            d_ff=1024,
+            loss = 'wcxe',
+        ),            
+        dict(
+            name="T512_3_4_wcxe",
+            d_model=512,
+            n_layers=3,
+            n_heads=4,
+            d_ff=2048,
+            loss = 'wcxe',
+        ),
+        
+        dict(
+            name="T512_4_4_wcxe",
+            d_model=512,
+            n_layers=4,
+            n_heads=4,
+            d_ff=2048,
+            loss = 'wcxe',
+        ),
+        
+        dict(
+            name="T512_4_8_wcxe",
+            d_model=512,
+            n_layers=4,
+            n_heads=8,
+            d_ff=2048,
+            loss = 'wcxe',
+        ),
+        
+        dict(
+            name="T512_8_8_wcxe",
+            d_model=512,
+            n_layers=8,
+            n_heads=8,
+            d_ff=2048,
+            loss = 'wcxe',
+        ),
+        
+]    
+
+configs = [
+        dict(
+            name="T512_2_2_wcxe",
+            d_model=512,
+            n_layers=2,
+            n_heads=2,
+            d_ff=256,
+            loss = 'wcxe',
+        ),
+        dict(
+            name="T512_4_2_wcxe",
+            d_model=512,
+            n_layers=4,
+            n_heads=2,
+            d_ff=256,
+            loss = 'wcxe',
+        ),
+        dict(
+            name="T512_4_4_wcxe",
+            d_model=512,
+            n_layers=4,
+            n_heads=4,
+            d_ff=256,
+            loss = 'wcxe',
+        ),
+        dict(
+            name="T512_4_8_wcxe",
+            d_model=512,
+            n_layers=4,
+            n_heads=8,
+            d_ff=256,
+            loss = 'wcxe',
+        )
+        ,
+        dict(
+            name="T512_8_8_wcxe",
+            d_model=512,
+            n_layers=8,
+            n_heads=8,
+            d_ff=256,
+            loss = 'wcxe',
+        )
+]
+
+for asset in ['AAPL', 'INTC', 'NVDA']:
+    for sampling in  ['event' ,'volume']:
+        for frequency in frequencies[sampling]:
             
-                d_model=d_model,
-                n_layers=n_layers,
-                n_heads=n_heads,
-                d_ff=d_ff,
-                dropout=dropout,
+            date = dates_march[0]
+            loss = loss_fncts[1]
             
-                epochs=500,
-                batch_size=512,
-            
-                optimizer_name="adam",
-                loss_kind="relative_mse",
-            
-                # Use the same setting as the quantum objective initially.
-                relative_floor=0.0,
-            
-                device=(
-                    f"cuda:{gpu_id}"
-                    if torch.cuda.is_available()
-                    else "cpu"
-                ),
+            print(asset,'Predictors',predictors,date,  sampling, frequency, loss )
+            print(50*'=')
+            # Training data file
+            distr_file_name = (
+                f"MNT-SEQ-DSTR-{asset}-{feed}-{sampling}-{frequency}-{predictors_name}-"
+                f"h{horizons[0]}-{horizons[-1]}-nc-{nclass}-sms-{encsym}-{date[0:6]}"
             )
     
-        n_params = count_params(trained_proc.model)
-        print(f"[model] d_model={d_model} layers={n_layers} heads={n_heads} d_ff={d_ff or 4*d_model} "
-              f"dropout={dropout}  params={n_params:,}")
-        # print(f"[sanity] oracle weighted_NLL={oracle:.8f}  (perplexity={math.exp(oracle):.4f})")
-        # Rep(seq, gen_model) 
-        
-        
-        # emp_probs  = []
-        # seq_eprbs  = []
-        
-        
-        model_distribution=[]
-        divergence = 0.0
-        for i in range(len(sequences)):
-            sequence    = sequences[i]
-            target_probability   = emp_probs[i]
-            seq = [int(c) for c in sequence]
-            model_probability = np.exp(trained_proc.logprob_fixed_length(seq, eps_mix=1e-6))
-            model_distribution = model_distribution+[model_probability]
-            divergence = divergence+(model_probability-target_probability)**2    
     
-        plot = True
-        if plot:
-            plotDistributions(emp_probs[:600],model_distribution[:600], sequences[:600],
-                              name+' Cost='+str(divergence), 'Target', 'Model', c1 = 'blue', c2='red' )
-        
-        
-       
-        pickle.dump( [model_distribution, sequences, emp_probs,   n_params, d_model, trained_proc], open( save_file_name, "wb") )
+            infname = fPath+distr_file_name 
+            
+            distrs_samples =  pickle.load(open( infname, "rb") ) 
+            sequences_all = distrs_samples[1]
+            emp_probs_all = [p[1]  for p in distrs_samples[0]]
+            print('Training examples', distr_file_name)
+            
+            # One row per distinct observed sequence.
+            lengths_all = np.asarray(
+                [len(s) for s in sequences_all],
+                dtype=np.int64,
+            )
+    
+            # IMPORTANT:
+            # These are the empirical sequence probabilities at their own lengths,
+            # not class probabilities and not p(L)*p(sequence | L).
+            p_emp_all = np.asarray(
+                emp_probs_all,
+                dtype=np.float64,
+            )    
+            
+            sequences  = []
+            emp_probs  = []
+            seq_eprbs  = []   
+            for i in range(len(sequences_all)):
+                if len(sequences_all[i])<=max_seq_len and emp_probs_all[i] > min_seq_prob :
+                    sequences.append(sequences_all[i])                    # target[1]
+                    emp_probs.append(emp_probs_all[i])
+                    seq_eprbs.append([sequences_all[i],emp_probs_all[i]]) # target[0/
+                
+            print('Number of examples ', len(sequences))
+            
+            
+            
+            k = m              # number of observable symbols  
+            maxlen = max_seq_len
+            data = flat_int_lists_to_by_len(seq_eprbs, k=k, max_len=maxlen, renorm_each_len=True)
+    
+    
+
+    
+            for cnf in configs:
+                name = cnf['name']
+                d_model = cnf['d_model']
+                n_layers = cnf['n_layers']
+                n_heads = cnf['n_heads']
+                d_ff = cnf['d_ff']
+                loss = cnf['loss']
+                dropout=0.1
+                
+                    
+            #------------------------------------------------------------------------------
+            # End of Training Data Preparation
+            #------------------------------------------------------------------------------    
+                # Model file
+                 
+                
+                save_file_name = 'TRN-MOD-'+asset+"-"+predictors_name+"-"+feed+'-'+sampling+'-'+str(frequency)+'-'
+                save_file_name = save_file_name+'-sms-'+str(encsym)+'-'+ name+'-q_'+date
+                model_file_name = "WGHTS_"+save_file_name+'.pt'
+            
+                print('Models to',save_file_name)
+            
+            #------------------------------------------------------------------------------
+            # Support for balanced Loss function
+            #------------------------------------------------------------------------------
+                loss_kind="weighted_nll"
+                loss_kind="relative_mse"
+                
+                modelM = None
+                
+                epochs=1000
+                num_workers=0
+                gpu_id = '0'
+                
+                if loss=='wcxe':
+                    trained_proc = train_transformer_process_old(
+                        data_by_len=data,
+                        k=m,                    # number of observable symbols
+                        max_len=max_seq_len,
+                        delta=1e-4,
+                        d_model=d_model,
+                        n_layers=n_layers,
+                        n_heads=n_heads,
+                        d_ff=d_ff,
+                        dropout=dropout,
+                        epochs=epochs,
+                        batch_size=512,
+                         
+                        # optimizer_name="adam", loss_kind="relative_mse",
+                    )
+                else:
+                    trained_proc = train_transformer_process(
+                        data_by_len=data,
+                        k=m,
+                        max_len=max_seq_len,
+                        delta=1e-4,
+                    
+                        d_model=d_model,
+                        n_layers=n_layers,
+                        n_heads=n_heads,
+                        d_ff=d_ff,
+                        dropout=dropout,
+                    
+                        epochs=500,
+                        batch_size=512,
+                    
+                        optimizer_name="adam",
+                        loss_kind="relative_mse",
+                    
+                        # Use the same setting as the quantum objective initially.
+                        relative_floor=0.0,
+                    
+                        device=(
+                            f"cuda:{gpu_id}"
+                            if torch.cuda.is_available()
+                            else "cpu"
+                        ),
+                    )
+            
+                n_params = count_params(trained_proc.model)
+                print(f"[model] d_model={d_model} layers={n_layers} heads={n_heads} d_ff={d_ff or 4*d_model} "
+                      f"dropout={dropout}  params={n_params:,}")
+                # print(f"[sanity] oracle weighted_NLL={oracle:.8f}  (perplexity={math.exp(oracle):.4f})")
+                # Rep(seq, gen_model) 
+                
+                
+                # emp_probs  = []
+                # seq_eprbs  = []
+                
+                
+                model_distribution=[]
+                divergence = 0.0
+                for i in range(len(sequences)):
+                    sequence    = sequences[i]
+                    target_probability   = emp_probs[i]
+                    seq = [int(c) for c in sequence]
+                    model_probability = np.exp(trained_proc.logprob_fixed_length(seq, eps_mix=1e-6))
+                    model_distribution = model_distribution+[model_probability]
+                    divergence = divergence+(model_probability-target_probability)**2    
+            
+                plot = True
+                if plot:
+                    plotDistributions(emp_probs[:600],model_distribution[:600], sequences[:600],
+                                      name+' Cost='+str(divergence), 'Target', 'Model', c1 = 'blue', c2='red' )
+                
+                
+               
+                pickle.dump( [trained_proc], open( save_file_name, "wb") )
